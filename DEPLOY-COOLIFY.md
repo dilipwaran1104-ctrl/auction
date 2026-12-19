@@ -57,7 +57,7 @@ mkdir -p /data/yauction-uploads && tar -xzf /root/auction-uploads.tar.gz -C /dat
 
 ## 6. Coolify: the application
 
-1. In project *yauction*: **+ New → Private Repository** (GitHub App or Deploy Key; follow Coolify's prompt), pick the repo, branch `main`.
+1. In project *yauction*: **+ New → Public Repository**, URL `https://github.com/dilipwaran1104-ctrl/auction`, branch `main` (if you later make the repo private, use *Private Repository* instead).
 2. **Build Pack: Dockerfile**. **Port: 3000**. Name: `yauction`.
 3. **Environment Variables** (add these 4):
    | Name | Value |
