@@ -39,3 +39,16 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+.admin-dev-login.txt
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+/uploads
+/player-photos/*
+!/player-photos/README.txt
+
+# deployment bundle (contains database data)
+/deploy-bundle
+/auction-sheet
+/.claude/

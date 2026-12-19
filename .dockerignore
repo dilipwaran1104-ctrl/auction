@@ -1,0 +1,14 @@
+node_modules
+.next
+.git
+.claude
+.env*
+.admin-dev-login.txt
+uploads
+player-photos
+deploy-bundle
+auction-sheet
+deploy
+tests
+*.tsbuildinfo
+npm-debug.log*

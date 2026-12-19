@@ -1,0 +1,240 @@
+// Live cricket auction schema. All money is stored as integer LAKHS (1 Crore = 100 lakh) to avoid float errors.
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum AuctionStatus {
+  SETUP
+  LIVE
+  PAUSED
+  COMPLETED
+}
+
+enum LotStatus {
+  UPCOMING
+  IN_AUCTION
+  SOLD
+  UNSOLD
+}
+
+enum PlayerRole {
+  BATSMAN
+  BOWLER
+  ALL_ROUNDER
+  WICKETKEEPER
+}
+
+enum PurseTxType {
+  PURCHASE
+  REFUND
+  RETENTION
+}
+
+// auction_sessions
+model AuctionSession {
+  id             String        @id @default(cuid())
+  name           String
+  season         String
+  status         AuctionStatus @default(SETUP)
+  isActiveDisplay Boolean      @default(false) // the auction shown on /auction/live
+  version        Int           @default(0)     // bumped on every state change; drives realtime sync
+  eventSeq       Int           @default(0)
+  currentLotId   String?       @unique
+  biddingOpen    Boolean       @default(false)
+  biddingEndsAt  DateTime?
+  tvTeamId       String?       // team whose squad the admin has put on the TV screen
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+
+  settings       AuctionSettings?
+  teams          Team[]
+  players        Player[]
+  lots           AuctionPlayer[]
+  bids           Bid[]
+  squads         TeamSquad[]
+  purseTxs       PurseTransaction[]
+  events         AuctionEvent[]
+
+  @@index([isActiveDisplay])
+}
+
+// auction_settings (configurable rules)
+model AuctionSettings {
+  id                 String         @id @default(cuid())
+  auctionId          String         @unique
+  auction            AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  initialPurse       Int            @default(0)  // lakhs, applied when teams are created / reset
+  minSquad           Int            @default(18)
+  maxSquad           Int            @default(25)
+  overseasLimit      Int            @default(8)
+  // [{ "upTo": 200, "step": 10 }, { "upTo": null, "step": 25 }] in lakhs; first rule whose upTo > currentBid applies
+  incrementRules     Json
+  // [{ "name": "Marquee", "basePrice": 200 }]
+  basePriceCategories Json
+  timerSeconds       Int            @default(0)  // 0 = no countdown
+  retentionEnabled   Boolean        @default(false)
+  rtmEnabled         Boolean        @default(false)
+  roundNumber        Int            @default(1)
+  roundNotes         String?
+  updatedAt          DateTime       @updatedAt
+}
+
+model Team {
+  id             String         @id @default(cuid())
+  auctionId      String
+  auction        AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  name           String
+  shortName      String
+  logoUrl        String?
+  color          String         @default("#d4af37")
+  initialPurse   Int
+  spent          Int            @default(0)
+  squadCapacity  Int
+  overseasLimit  Int
+  playerCount    Int            @default(0)
+  indianCount    Int            @default(0)
+  overseasCount  Int            @default(0)
+  sortOrder      Int            @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  squad          TeamSquad[]
+  bids           Bid[]
+  purseTxs       PurseTransaction[]
+  lots           AuctionPlayer[]
+
+  @@unique([auctionId, shortName])
+  @@index([auctionId])
+}
+
+// players
+model Player {
+  id            String         @id @default(cuid())
+  auctionId     String
+  auction       AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  name          String
+  photoUrl      String?
+  nationality   String
+  age           Int?
+  role          PlayerRole?   // optional: some leagues categorise players without a playing role
+  battingStyle  String?
+  bowlingStyle  String?
+  basePrice     Int            // lakhs
+  category      String?
+  isOverseas    Boolean        @default(false)
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  lot           AuctionPlayer?
+  squad         TeamSquad?
+
+  @@unique([auctionId, name, nationality])
+  @@index([auctionId])
+}
+
+// auction_players: one lot per player per auction
+model AuctionPlayer {
+  id            String         @id @default(cuid())
+  auctionId     String
+  auction       AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  playerId      String         @unique
+  player        Player         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  lotNumber     Int
+  status        LotStatus      @default(UPCOMING)
+  currentBid    Int?           // lakhs
+  currentTeamId String?
+  currentTeam   Team?          @relation(fields: [currentTeamId], references: [id])
+  bidCount      Int            @default(0)
+  soldTeamId    String?
+  finalPrice    Int?
+  retained      Boolean        @default(false) // captain / owner kept by the team before the auction
+  decidedAt     DateTime?
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  bids          Bid[]
+
+  @@unique([auctionId, lotNumber])
+  @@index([auctionId, status])
+}
+
+model Bid {
+  id             String         @id @default(cuid())
+  auctionId      String
+  auction        AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  lotId          String
+  lot            AuctionPlayer  @relation(fields: [lotId], references: [id], onDelete: Cascade)
+  teamId         String
+  team           Team           @relation(fields: [teamId], references: [id])
+  amount         Int            // lakhs
+  seq            Int            // 1..n within lot
+  voided         Boolean        @default(false) // set when bidding on the lot is cleared by undo
+  createdAt      DateTime       @default(now())
+
+  @@unique([lotId, seq])
+  @@index([auctionId])
+}
+
+// team_squads
+model TeamSquad {
+  id         String         @id @default(cuid())
+  auctionId  String
+  auction    AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  teamId     String
+  team       Team           @relation(fields: [teamId], references: [id], onDelete: Cascade)
+  playerId   String         @unique // a player can be in only one squad
+  player     Player         @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  price      Int
+  createdAt  DateTime       @default(now())
+
+  @@index([auctionId, teamId])
+}
+
+model PurseTransaction {
+  id            String         @id @default(cuid())
+  auctionId     String
+  auction       AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  teamId        String
+  team          Team           @relation(fields: [teamId], references: [id])
+  lotId         String?
+  type          PurseTxType
+  amount        Int            // always positive; type gives direction
+  balanceAfter  Int            // remaining purse after this tx
+  createdAt     DateTime       @default(now())
+
+  @@index([auctionId, teamId])
+}
+
+// auction_events: audit + realtime event log (ordered by seq per auction)
+model AuctionEvent {
+  id         String         @id @default(cuid())
+  auctionId  String
+  auction    AuctionSession @relation(fields: [auctionId], references: [id], onDelete: Cascade)
+  seq        Int
+  type       String
+  actor      String
+  requestId  String?
+  payload    Json
+  createdAt  DateTime       @default(now())
+
+  @@unique([auctionId, seq])
+  @@unique([auctionId, requestId]) // idempotency: replayed requests are ignored
+  @@index([auctionId, type])
+}
+
+// Global audit log for admin operations outside a single auction (logins, auction creation/deletion)
+model AuditLog {
+  id        String   @id @default(cuid())
+  actor     String
+  action    String
+  detail    Json?
+  ip        String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
