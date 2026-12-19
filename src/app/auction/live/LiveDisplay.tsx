@@ -20,7 +20,7 @@ export default function LiveDisplay({ auctionId }: { auctionId: string | null })
   const [isFull, setIsFull] = useState(false);
   const [narrow, setNarrow] = useState(false); // phone-sized screen: stacked layout
   useEffect(() => {
-    const mq = window.matchMedia("(max-width: 800px)");
+    const mq = window.matchMedia("(max-width: 800px), (max-aspect-ratio: 7/5)");
     const f = () => setNarrow(mq.matches);
     f();
     mq.addEventListener("change", f);
@@ -160,6 +160,7 @@ export default function LiveDisplay({ auctionId }: { auctionId: string | null })
 
   const mobileView = (
     <div className="flex-1 overflow-y-auto overscroll-contain">
+     <div className="mx-auto w-full max-w-[34rem]">
       <header className="flex items-center gap-[0.9rem] border-b border-gold/30 px-[1rem] py-[0.7rem]">
         <img src="/vpl-logo-plain.jpeg" alt={a.name} className="h-[4rem] w-[4rem] shrink-0 rounded-[0.6rem] bg-white object-contain" />
         <div className="min-w-0 flex-1">
@@ -225,12 +226,13 @@ export default function LiveDisplay({ auctionId }: { auctionId: string | null })
           })}
         </div>
       </div>
+     </div>
     </div>
   );
 
   return (
     <div className={`relative flex w-screen flex-col overflow-hidden bg-ink select-none ${narrow ? "h-[100dvh]" : "h-screen cursor-none"}`} style={{ fontSize: "min(calc(100vw / 120), calc(100vh / 67.5))", background: "radial-gradient(ellipse at 50% -10%, #14256b 0%, #070e2a 45%, #03060f 100%)" }}>
-      <style>{narrow ? "html{font-size:calc(100vw / 32)}" : "html{font-size:min(calc(100vw / 120), calc(100vh / 67.5))}"}</style>
+      <style>{narrow ? "html{font-size:min(calc(100vw / 32), 22px)}" : "html{font-size:min(calc(100vw / 120), calc(100vh / 67.5))}"}</style>
       {!isFull && !narrow && <div className="pointer-events-none absolute bottom-[0.8rem] left-1/2 z-40 -translate-x-1/2 rounded-full bg-black/60 px-[1.2rem] py-[0.3rem] text-[0.9rem] tracking-widest text-muted">CLICK ANYWHERE FOR FULL SCREEN</div>}
       {narrow ? mobileView : (<>
       {/* TOP BAR */}
